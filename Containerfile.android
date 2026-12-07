@@ -1555,6 +1555,86 @@ RUN --mount=type=cache,target=/srcbuild,id=chromium-src-android-hardened \
     grep -A1 '^#else$' "$F" | grep -q 'BASE_FEATURE(kAICorePrompt, base::FEATURE_DISABLED_BY_DEFAULT);' || \
         (echo "BŁĄD: domyślna wartość AICore Prompt API (kAICorePrompt) się nie zmieniła" && exit 1)
 
+# Funkcje AI włączone domyślnie (od 158) -- wyłączone tym samym sposobem
+# co kAICorePrompt wyżej: zmiana WARTOŚCI DOMYŚLNEJ w BASE_FEATURE, nie
+# przełącznik w runtime (nieistniejąca nazwa w --disable-features to cichy
+# no-op, a tu brak deklaracji przerywa build).
+#   - kPrivateAi (components/private_ai, nowe w 158): szyfrowany kanał do
+#     serwerów Google dla serwerowego AI (Optimization Guide model execution).
+#     Jego adresy i tak podmienia domain_substitution, a bez klucza API
+#     CanPrivateAiBeEnabled() zwraca false -- wyłączenie domyka to w samym
+#     kodzie. Przy wyłączonej funkcji CreatePrivateAiFetcher() zwraca
+#     nullptr, co ModelExecutionManager obsługuje zwykłym błędem (bez CHECK).
+#   - pozostałe AI, które w 158 zmieniły domyślny stan na włączony (w 157
+#     wyłączone albo nieistniejące; wyłączenie = zachowanie 157):
+#     kPredictionModelComponentDelivery (modele ML Optimization Guide przez
+#     component updater), kAim3pEntrypoint (wejście do AI Mode także przy
+#     wyszukiwarce innej niż Google), kAutofillAiWalletPrivatePassesCapability
+#     (Autofill AI), kLensSidePanelUnification (Lens w panelu zadań AI),
+#     kIPHOmniboxAskGLensIconFeature (podpowiedź reklamująca "Ask Google
+#     Lens"), kNtpRealboxDynamicAiModeButton i kWebUIOmniboxDynamicAiModeButton
+#     (przycisk AI Mode na NTP i w omniboksie), kGlicTextSelectionContextMenu
+#     ("zapytaj Gemini" w menu zaznaczenia). Wszystkie bez CHECK zakładającego
+#     włączenie. Świadomie NIE wyłączone: kOmniboxAimImageDownscaling
+#     (pomniejsza zdjęcia wysyłane do AI Mode -- wyłączenie zwiększyłoby
+#     ilość danych), kGlicShowSecurityInterstitials, kGlicInvokeErrorRecoveryFixes,
+#     kGlicActorSubframeGatingDryRun (zabezpieczenia i poprawki błędów Gemini).
+# Ta sama lista jest w desktopowym Containerfile (krok 7d) -- trzymać obie
+# w zgodzie. Każda pozycja musi mieć w pliku DOKŁADNIE jedną deklarację:
+# zniknięcie albo rozdwojenie (#if/#else) przerywa build, żeby po podbiciu
+# wersji funkcja nie wróciła po cichu do stanu domyślnego.
+RUN --mount=type=cache,target=/srcbuild,id=chromium-src-android-hardened \
+    if [ "${VARIANT}" != "ungoogled" ]; then echo "==> Wariant ${VARIANT}: pomijam wyłączanie funkcji AI"; exit 0; fi; \
+    cd /srcbuild && \
+    python3 - <<'PYEOF'
+import re, sys
+FEATURES = [
+    ("components/private_ai/features.cc", "kPrivateAi"),
+    ("components/optimization_guide/core/delivery/prediction_model_component_configs.cc",
+     "kPredictionModelComponentDelivery"),
+    ("components/omnibox/common/omnibox_features.cc", "kAim3pEntrypoint"),
+    ("components/autofill/core/common/autofill_features.cc",
+     "kAutofillAiWalletPrivatePassesCapability"),
+    ("components/lens/lens_features.cc", "kLensSidePanelUnification"),
+    ("components/feature_engagement/public/feature_constants.cc",
+     "kIPHOmniboxAskGLensIconFeature"),
+    ("chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.cc",
+     "kNtpRealboxDynamicAiModeButton"),
+    ("chrome/browser/ui/omnibox/omnibox_next_features.cc", "kWebUIOmniboxDynamicAiModeButton"),
+    ("chrome/browser/glic/public/features.cc", "kGlicTextSelectionContextMenu"),
+]
+DISABLED = "base::FEATURE_DISABLED_BY_DEFAULT"
+
+def declarations(src, name):
+    return list(re.finditer(
+        r'(BASE_FEATURE\(\s*' + re.escape(name) + r'\s*,(?:\s*"[^"]*"\s*,)?\s*)'
+        r'([^;()]*?)(\s*\)\s*;)', src, re.S))
+
+bad = []
+for path, name in FEATURES:
+    try:
+        src = open(path, encoding="utf-8").read()
+    except FileNotFoundError:
+        bad.append(f"{path}: brak pliku")
+        continue
+    found = declarations(src, name)
+    if len(found) != 1:
+        bad.append(f"{path}: BASE_FEATURE({name}) występuje {len(found)} razy (oczekiwano 1)")
+        continue
+    state = " ".join(found[0].group(2).split())
+    if state != DISABLED:
+        m = found[0]
+        src = src[:m.start(2)] + DISABLED + src[m.end(2):]
+        open(path, "w", encoding="utf-8").write(src)
+        print(f"  {name}: {state} -> {DISABLED}")
+    check = declarations(open(path, encoding="utf-8").read(), name)
+    if len(check) != 1 or " ".join(check[0].group(2).split()) != DISABLED:
+        bad.append(f"{path}: {name} nadal nie jest {DISABLED}")
+if bad:
+    sys.exit("BŁĄD: wyłączanie funkcji AI się nie powiodło:\n  " + "\n  ".join(bad))
+print(f"==> funkcje AI wyłączone domyślnie: {len(FEATURES)}")
+PYEOF
+
 # ==============================================================================
 # 5f. WARIANT UTWARDZONY: domain_substitution -- ta sama technika co desktop
 # ==============================================================================
@@ -1600,6 +1680,14 @@ RUN --mount=type=cache,target=/srcbuild,id=chromium-src-android-hardened \
 #     Od 156 (2026-10-26) 67 ścieżek: 4 pliki przeniesione upstream (Omaha
 #     do chrome/browser/omaha/android/, SyncSettingsUtils do
 #     chrome/browser/sync/android/), AttributionOsLevelManager.java usunięty.
+#     Od 158 (2026-12-07) 67 ścieżek: ungoogled usunął ze SWOJEJ listy
+#     `chrome/browser/ui/android/strings/android_chrome_strings.grd`
+#     (46 adresów: myactivity/history.google.com, policies.google.com,
+#     www.google.com/chrome/terms, meet.google.com, youtube.com) -- w APK 158
+#     wróciły przez to do resources.arsc niepodmienione, więc plik jest teraz
+#     na naszej liście. Lista ungoogled zmienia się przy każdej wersji, a jej
+#     zmiany NIE są sprawdzane pod kątem Androida: po podbiciu porównać
+#     usunięte ścieżki z drzewem (pliki androidowe z domenami Google -> tutaj).
 #     `domain_substitution.py` pomija brakujące ścieżki PO CICHU, więc krok
 #     niżej przerywa build, gdy którejkolwiek z naszych ścieżek brakuje --
 #     inaczej każde podbicie wersji mogłoby bez śladu zdjąć podmianę domen
