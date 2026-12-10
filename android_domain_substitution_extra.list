@@ -48,6 +48,7 @@ chrome/android/javatests/src/org/chromium/chrome/browser/tab/state/ShoppingPersi
 chrome/android/webapk/libs/common/src/org/chromium/webapk/lib/common/WebApkMetaDataUtils.java
 chrome/android/webapk/shell_apk/manifest/javatest_manifest_config_delta.json
 chrome/android/webapk/shell_apk/res/values/dimens.xml
+chrome/browser/ui/android/autofill/autofill_keyboard_accessory_controller_impl.cc
 chrome/browser/ui/android/strings/android_chrome_strings.grd
 content/public/android/java/src/org/chromium/content/browser/accessibility/captioning/CaptioningChangeDelegate.java
 content/public/android/java/src/org/chromium/content/browser/accessibility/captioning/CaptioningStyle.java

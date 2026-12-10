@@ -514,107 +514,30 @@ RUN if [ "${VARIANT}" != "ungoogled" ]; then exit 0; fi; \
 preferences-fields.patch go usunął, ale plik nadal odwołuje się do
 symboli, które ten naglowek (tranzytywnie) zapewniał -- zweryfikowane
 per-plik, nie przywracane wszędzie na slepo."""
+import re
 import sys
 from pathlib import Path
 
 SRC = Path(sys.argv[1] if len(sys.argv) > 1 else "/srcbuild")
 INCLUDE_LINE = '#include "components/safe_browsing/core/common/safe_browsing_prefs.h"'
 
-FILES = """chrome/browser/chrome_content_browser_client.cc
-chrome/browser/content_settings/generated_javascript_optimizer_pref.cc
-chrome/browser/download/download_browsertest.cc
-chrome/browser/download/download_ui_model.cc
-chrome/browser/download/download_ui_safe_browsing_util.cc
-chrome/browser/enterprise/connectors/analysis/content_analysis_delegate.cc
-chrome/browser/enterprise/signals/context_info_fetcher.h
-chrome/browser/extensions/api/preference/preference_api.cc
-chrome/browser/extensions/api/preference/preference_apitest.cc
-chrome/browser/extensions/api/safe_browsing_private/safe_browsing_private_event_router.cc
-chrome/browser/extensions/api/safe_browsing_private/safe_browsing_private_event_router_unittest.cc
-chrome/browser/extensions/api/settings_private/prefs_util.cc
-chrome/browser/extensions/extension_service.cc
-chrome/browser/extensions/installed_loader.cc
-chrome/browser/extensions/pref_mapping.cc
-chrome/browser/notifications/platform_notification_service_impl.cc
-chrome/browser/password_manager/generated_password_leak_detection_pref.cc
-chrome/browser/policy/configuration_policy_handler_list_factory.cc
-chrome/browser/prefs/browser_prefs.cc
-chrome/browser/prefs/chrome_command_line_pref_store.cc
-chrome/browser/prefs/chrome_pref_service_factory.cc
-chrome/browser/prefs/pref_functional_browsertest.cc
-chrome/browser/safe_browsing/advanced_protection_status_manager_desktop.cc
-chrome/browser/safe_browsing/advanced_protection_status_manager_unittest.cc
-chrome/browser/safe_browsing/android/services_delegate_android.h
-chrome/browser/safe_browsing/chrome_password_protection_service.cc
-chrome/browser/safe_browsing/chrome_password_protection_service_browsertest.cc
-chrome/browser/safe_browsing/chrome_password_protection_service_sync_browsertest.cc
-chrome/browser/safe_browsing/download_protection/check_client_download_request.cc
-chrome/browser/safe_browsing/download_protection/check_client_download_request_base.cc
-chrome/browser/safe_browsing/download_protection/download_protection_service_unittest.cc
-chrome/browser/safe_browsing/incident_reporting/extension_data_collection_unittest.cc
-chrome/browser/safe_browsing/incident_reporting/incident_reporting_service.cc
-chrome/browser/safe_browsing/incident_reporting/incident_reporting_service_unittest.cc
-chrome/browser/safe_browsing/incident_reporting/last_download_finder_unittest.cc
-chrome/browser/safe_browsing/incident_reporting/state_store.cc
-chrome/browser/safe_browsing/incident_reporting/state_store_unittest.cc
-chrome/browser/safe_browsing/metrics/safe_browsing_metrics_provider.cc
-chrome/browser/safe_browsing/safe_browsing_blocking_page_test.cc
-chrome/browser/safe_browsing/safe_browsing_service.h
-chrome/browser/safe_browsing/telemetry/android/android_telemetry_service.cc
-chrome/browser/safe_browsing/telemetry/android/android_telemetry_service_unittest.cc
-chrome/browser/safe_browsing/url_checker_delegate_impl.cc
-chrome/browser/site_protection/site_familiarity_utils.cc
-chrome/browser/ssl/sct_reporting_service.cc
-chrome/browser/ssl/ssl_browsertest.cc
-chrome/browser/ssl/ssl_error_controller_client.cc
-chrome/browser/ui/hats/trust_safety_sentiment_service.cc
-chrome/browser/ui/safety_hub/menu_notification_service.cc
-chrome/browser/ui/safety_hub/safe_browsing_result.cc
-chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.cc
-chrome/browser/ui/webui/browser_command/browser_command_handler.cc
-chrome/browser/ui/webui/downloads/downloads_dom_handler.cc
-chrome/browser/ui/webui/management/management_ui_handler.cc
-chrome/browser/ui/webui/reset_password/reset_password_ui.cc
-chrome/browser/ui/webui/settings/safety_hub_handler.cc
-chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-chrome/browser/unified_consent/unified_consent_service_factory.cc
-components/device_signals/core/browser/browser_utils.h
-components/password_manager/core/browser/leak_detection/leak_detection_check_impl.cc
-components/password_manager/core/browser/leak_detection_delegate.cc
-components/password_manager/core/browser/password_reuse_detector_impl.cc
-components/password_manager/core/browser/password_reuse_manager_impl.cc
-components/password_manager/core/browser/password_sync_util.cc
-components/password_manager/core/browser/store_metrics_reporter.cc
-components/password_manager/core/browser/sync_credentials_filter_unittest.cc
-components/safe_browsing/content/browser/base_blocking_page.cc
-components/safe_browsing/content/browser/client_side_detection_service.cc
-components/safe_browsing/content/browser/safe_browsing_navigation_observer_manager.cc
-components/safe_browsing/content/browser/triggers/suspicious_site_trigger_unittest.cc
-components/safe_browsing/content/browser/triggers/trigger_manager.cc
-components/safe_browsing/content/browser/triggers/trigger_throttler_unittest.cc
-components/safe_browsing/content/browser/ui_manager.cc
-components/safe_browsing/content/browser/ui_manager_unittest.cc
-components/safe_browsing/core/browser/db/sb_protocol_manager_util.h
-components/safe_browsing/core/browser/db/util.h
-components/safe_browsing/core/browser/password_protection/password_protection_service_base.h
-components/safe_browsing/core/browser/realtime/policy_engine.cc
-components/safe_browsing/core/browser/realtime/url_lookup_service.cc
-components/safe_browsing/core/browser/realtime/url_lookup_service_base.cc
-components/safe_browsing/core/browser/safe_browsing_metrics_collector.cc
-components/safe_browsing/core/browser/tailored_security_service/tailored_security_service.cc
-components/safe_browsing/core/browser/tailored_security_service/tailored_security_service_observer_util.cc
-components/safe_browsing/core/common/hashprefix_realtime/hash_realtime_utils.cc
-components/safe_browsing/core/common/safe_browsing_policy_handler.cc
-components/safe_browsing/core/common/safe_browsing_prefs_unittest.cc
-components/safety_check/safety_check.cc
-components/security_interstitials/content/bad_clock_blocking_page.cc
-components/security_interstitials/content/captive_portal_blocking_page.cc
-components/security_interstitials/content/mitm_software_blocking_page.cc
-components/security_interstitials/content/security_interstitial_controller_client.cc
-components/security_interstitials/content/security_interstitial_page.cc
-components/security_interstitials/content/ssl_blocking_page.cc
-components/sync_preferences/common_syncable_prefs_database.cc
-extensions/browser/extension_allowlist.cc""".splitlines()
+# Lista plików = pliki, z których remove-unused-preferences-fields.patch
+# usuwa ten include, czytana z SAMEGO patcha (od 159, 2026-12-10). Wcześniej
+# była tu stała lista 95 ścieżek z 151 -- w 159 upstream przeniósł 11 z nich
+# do podkatalogów (password_protection/, interstitials/, advanced_protection/
+# itd.) i krok padał. Patch był właśnie nałożony na to drzewo, więc jego
+# ścieżki są aktualne z definicji.
+PATCH = Path("/repo/ungoogled-domsub/patches/core/ungoogled-chromium/"
+             "remove-unused-preferences-fields.patch")
+FILES = []
+for _blk in re.split(r"(?m)^--- a/", PATCH.read_text())[1:]:
+    _path = _blk.split("\n", 1)[0].strip()
+    if re.search(r"(?m)^-" + re.escape(INCLUDE_LINE) + r"$", _blk) and _path not in FILES:
+        FILES.append(_path)
+if len(FILES) < 50:
+    print(f"BŁĄD: z patcha wyszło tylko {len(FILES)} plików z usuniętym includem "
+          "(zmienił się patch?)", file=sys.stderr)
+    sys.exit(1)
 
 # PORZUCONA HEURYSTYKA (pierwsza wersja tego skryptu): próba zgadnięcia,
 # które z 95 plików NADAL potrzebują include'a przez grep wzorców takich
@@ -662,7 +585,7 @@ print(f"NAPRAWIONE: {len(fixed)}, POMINIETE (ma juz include): {len(skipped_has_i
 # poprawionym drzewie (np. po wstawieniu nowego fixu wczesniej w pliku,
 # co uniewaznia cache tego kroku) i wtedy PRAWIDLOWO naprawia 0, bo
 # wszystkie 95 juz maja include -- to nie jest blad.
-if len(fixed) + len(skipped_has_include) < 85:
+if skipped_missing or len(fixed) + len(skipped_has_include) != len(FILES):
     print("BŁĄD: ani naprawiono, ani już obecnych w wystarczającej liczbie plików -- sprawdź ręcznie", file=sys.stderr)
     sys.exit(1)
 PYEOF
@@ -720,7 +643,12 @@ else:
     f1.write_text(text1.replace(old1, new1))
     print("fix1 (IsWarningEnabled) OK")
 
-f2 = SRC / "chrome/browser/safe_browsing/chrome_password_protection_service.cc"
+# 159 przeniósł plik do password_protection/ -- nowa ścieżka, stara jako zapasowa.
+_f2 = [SRC / "chrome/browser/safe_browsing/password_protection/chrome_password_protection_service.cc",
+       SRC / "chrome/browser/safe_browsing/chrome_password_protection_service.cc"]
+_f2 = [f for f in _f2 if f.exists()]
+assert len(_f2) == 1, f"chrome_password_protection_service.cc: {len(_f2)} kandydatów zamiast 1"
+f2 = _f2[0]
 text2 = f2.read_text()
 
 old2 = """bool ChromePasswordProtectionService::IsInPasswordAlertMode(
@@ -1579,6 +1507,16 @@ RUN --mount=type=cache,target=/srcbuild,id=chromium-src-android-hardened \
 #     (pomniejsza zdjęcia wysyłane do AI Mode -- wyłączenie zwiększyłoby
 #     ilość danych), kGlicShowSecurityInterstitials, kGlicInvokeErrorRecoveryFixes,
 #     kGlicActorSubframeGatingDryRun (zabezpieczenia i poprawki błędów Gemini).
+#   - 159 (2026-12-10), ta sama zasada: kGeic, kGeicFre,
+#     kGeicProviderChangePrompt (nowa integracja Gemini), kApiGlicAccessFromPromotionPage,
+#     kGlicSelectionOverlaySendRegionWithPrompt (wysyłanie zaznaczonego fragmentu
+#     ekranu do Gemini) i kGlicSelectionOverlayHoverPrewarm, kActorLiveNotification
+#     (agent AI, Android), kContextualCueingV2MultiSource, kIndigoContextMenu,
+#     kDevToolsAiV2Architecture, kAutofillAiUsePrivateAi,
+#     kAutofillAiShowPersonalContextFillingYourInfoDialog oraz trzy przełączniki
+#     kRemoteActorCredentialSharing* (udostępnianie haseł agentowi AI). Celowo NIE:
+#     kActorScriptToolIdValidation, kComposeboxImageFileSizeLimit (zabezpieczenia),
+#     kOnDeviceModel* (wydajność modeli lokalnych), kGlicLimitMemoryPressureRecovery.
 # Ta sama lista jest w desktopowym Containerfile (krok 7d) -- trzymać obie
 # w zgodzie. Każda pozycja musi mieć w pliku DOKŁADNIE jedną deklarację:
 # zniknięcie albo rozdwojenie (#if/#else) przerywa build, żeby po podbiciu
@@ -1602,6 +1540,36 @@ FEATURES = [
      "kNtpRealboxDynamicAiModeButton"),
     ("chrome/browser/ui/omnibox/omnibox_next_features.cc", "kWebUIOmniboxDynamicAiModeButton"),
     ("chrome/browser/glic/public/features.cc", "kGlicTextSelectionContextMenu"),
+    ("chrome/browser/glic/public/features.cc",
+     "kGeic"),
+    ("chrome/browser/glic/public/features.cc",
+     "kGeicFre"),
+    ("chrome/browser/glic/public/features.cc",
+     "kGeicProviderChangePrompt"),
+    ("chrome/browser/glic/selection/selection_overlay_controller.cc",
+     "kGlicSelectionOverlaySendRegionWithPrompt"),
+    ("chrome/browser/glic/selection/selection_overlay_controller.cc",
+     "kGlicSelectionOverlayHoverPrewarm"),
+    ("extensions/common/extension_features.cc",
+     "kApiGlicAccessFromPromotionPage"),
+    ("chrome/browser/flags/android/chrome_feature_list.cc",
+     "kActorLiveNotification"),
+    ("chrome/browser/contextual_cueing/features.cc",
+     "kContextualCueingV2MultiSource"),
+    ("chrome/common/chrome_features.cc",
+     "kIndigoContextMenu"),
+    ("chrome/browser/devtools/features.cc",
+     "kDevToolsAiV2Architecture"),
+    ("components/autofill/core/common/autofill_features.cc",
+     "kAutofillAiUsePrivateAi"),
+    ("components/autofill/core/common/autofill_features.cc",
+     "kAutofillAiShowPersonalContextFillingYourInfoDialog"),
+    ("components/password_manager/core/common/remote_actor/remote_actor_features.cc",
+     "kRemoteActorCredentialSharingAlreadyConsented"),
+    ("components/password_manager/core/common/remote_actor/remote_actor_features.cc",
+     "kRemoteActorCredentialSharingSaveNewCredential"),
+    ("components/password_manager/core/common/remote_actor/remote_actor_features.cc",
+     "kRemoteActorCredentialSharingUploadNewCredential"),
 ]
 DISABLED = "base::FEATURE_DISABLED_BY_DEFAULT"
 
