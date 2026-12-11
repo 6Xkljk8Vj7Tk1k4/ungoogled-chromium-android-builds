@@ -1901,6 +1901,32 @@ insert(manifest,
 print(f"==> self_update: repo={repo!r} tag={tag!r} api={api!r}, 4 wstawki OK")
 PYEOF
 
+# BŁĄD ZŁAPANY W NINJA (159.0.8154.58, 54659/62003) -- ta sama
+# "przeprowadzka" co przypadki 11 i 17: stała
+# `kJavascriptOptimizerBlockedForUnfamiliarSites` żyje u nas już tylko
+# w `content_settings/core/common/pref_names.h`. W 159 upstream dopisał do
+# `chrome/browser/safe_browsing/safe_browsing_service.cc` funkcję
+# `MigrateUserToAutomaticJavaScriptBlocking`, która jej używa, a plik
+# dołącza tylko `safe_browsing_prefs.h` (na desktopie ten kod wycina
+# wykluczony u nas `fix-building-without-safebrowsing.patch`). Tu wystarczy
+# include: kod nie siedzi w `safe_browsing::prefs`, więc `prefs::` trafia
+# w globalną przestrzeń z `pref_names.h`. Pozostali użytkownicy stałej bez
+# tego nagłówka to same testy (sprawdzone na drzewie 159 po wszystkich
+# krokach). Krok stoi CELOWO tuż przed `gn gen`: wcześniej unieważniłby
+# ponad 20 kroków, które musiałyby się powtórzyć na już załatanym
+# `/srcbuild`.
+RUN --mount=type=cache,target=/srcbuild,id=chromium-src-android-hardened \
+    if [ "${VARIANT}" != "ungoogled" ]; then exit 0; fi; \
+    cd /srcbuild && \
+    F=chrome/browser/safe_browsing/safe_browsing_service.cc && \
+    INC='#include "components/content_settings/core/common/pref_names.h"' && \
+    if ! grep -q 'kJavascriptOptimizerBlockedForUnfamiliarSites' "$F"; then \
+        echo "==> $F nie używa kJavascriptOptimizerBlockedForUnfamiliarSites, pomijam"; exit 0; fi && \
+    (grep -qF "$INC" "$F" || \
+     sed -i "s|^#include \"components/download/public/common/download_item.h\"\$|${INC}\n&|" "$F") && \
+    grep -qF "$INC" "$F" || \
+        (echo "BŁĄD: include pref_names.h w $F się nie zaaplikował" && exit 1)
+
 # ==============================================================================
 # 6. Konfiguracja GN
 # ==============================================================================
